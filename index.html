@@ -748,6 +748,23 @@ function lireEtats() {
     afficherRappels(); programmerRappels();
   });
 }
+/* 08/12/2026 (arbitrage de JFD du 04/12, COMMENTE) : les BONNES PRATIQUES que COMMENTE propose attendent la validation de JFD ;
+   elles sont signalées ici, et non par courriel. Lecture du seul nombre, avec la connexion CARNET du poste ; COMMENTE ne le rend
+   qu'à l'administrateur général. Le point disparaît de lui-même quand il n'y a plus rien en attente. */
+var COMMENTE_ETUDE = 'https://commente.vercel.app/api/etude', COMMENTE_ADRESSE = 'https://commente.vercel.app', bpCommente = 0;
+function lireCommente() {
+  var a = null; try { a = accesLire(); } catch (e) { a = null; }
+  if (!a || !a.jeton) { bpCommente = 0; return Promise.resolve(); }
+  return fetch(COMMENTE_ETUDE, { headers: { 'X-Carnet-Jeton': a.jeton } }).then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (j) { bpCommente = j && j.admin ? Math.max(0, Number(j.bp_attente) || 0) : 0; }, function () { bpCommente = 0; });
+}
+function pointCommente() {
+  return { id: 'C-BP-' + bpCommente, appli: 'COMMENTE',   // le nombre dans l'identifiant : un point tranché revient si de nouvelles propositions arrivent
+    theme: 'Bonnes pratiques',
+    titre: pluriel(bpCommente, 'bonne pratique proposée par COMMENTE à valider', 'bonnes pratiques proposées par COMMENTE à valider'),
+    detail: 'Ouvrir COMMENTE (' + COMMENTE_ADRESSE + '), bloc « Bonnes pratiques de l’étude » : valider, corriger ou refuser.',
+    inscrit_le: new Date().toISOString().slice(0, 10), lieu: 'pc' };
+}
 function lireIncidents() {
   return fetch(INCIDENTS).then(function (r) { return r.ok ? r.json() : null; })
     .then(function (j) { incidents = j && Array.isArray(j.actifs) ? j.actifs : null; }, function () { incidents = null; });
@@ -796,6 +813,7 @@ function tousLesPoints() {
   var maintenant = new Date();
   var liste = Object.keys(points).map(function (id) { return points[id]; });
   notes.forEach(function (n) { liste.push(pointDeNote(n)); });
+  if (bpCommente > 0) liste.push(pointCommente());
   return ordonner(liste.map(function (p) { return evaluer(p, maintenant); }).filter(Boolean));
 }
 /* ordre (23/10/2026) : rouges, puis orange, puis le reste ; dans chaque niveau, par appli ; les plus anciens d'abord */
@@ -1586,6 +1604,7 @@ function bilanDeSaison(d) { d = d || new Date(); var j = d.getDay(); return (j =
 function pointParId(id) {
   if (points[id]) return points[id];
   var m = /^N-(\d+)$/.exec(id); if (m) { var n = notes.filter(function (x) { return String(x.id) === m[1]; })[0]; if (n) return pointDeNote(n); }
+  if (/^C-BP-\d+$/.test(id)) return pointCommente();
   return { id: id, titre: id, appli: '' };
 }
 function calculerBilan(maintenant) {
@@ -1652,7 +1671,7 @@ function charger() {
     $('acces').classList.add('cache'); $('app').classList.remove('cache');
     afficher();
     if (premier) jouerIntro();
-    return Promise.all([lireJournal(), lireIncidents()]).then(afficher);
+    return Promise.all([lireJournal(), lireIncidents(), lireCommente()]).then(afficher);
   }, function (e) {
     if (e.code === 401) return verrouiller(sessionStorage.getItem(CLE) ? 'Code incorrect.' : '');
     $('acces').classList.add('cache'); $('app').classList.remove('cache');
@@ -1716,7 +1735,7 @@ Array.prototype.forEach.call(document.querySelectorAll('.zone'), function (z) {
 
 /* relecture toutes les 15 minutes et au retour sur l'onglet */
 setInterval(function () { if (sessionStorage.getItem(CLE) && !document.hidden) charger(); }, 15 * 60000);
-document.addEventListener('visibilitychange', function () { if (!document.hidden && sessionStorage.getItem(CLE) && lectureOk) Promise.all([lireEtats(), lireIncidents()]).then(afficher, function () {}); });
+document.addEventListener('visibilitychange', function () { if (!document.hidden && sessionStorage.getItem(CLE) && lectureOk) Promise.all([lireEtats(), lireIncidents(), lireCommente()]).then(afficher, function () {}); });
 
 montrerVue(location.hash.slice(1));
 if (sessionStorage.getItem(CLE)) charger(); else verrouiller('');
